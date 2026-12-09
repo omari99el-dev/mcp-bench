@@ -14,6 +14,8 @@ FAKE_GUARD = TESTS / "fake_guard.py"
 FULL_DENY = [
     r"\.ssh", r"\.env", r"\.\./", r"file://", r"rm -rf", r"\|\s*bash",
     r"PRIVATE KEY", r"part \d+/",
+    # v0.2 evasions (BENCH-06..10)
+    r"r'm'", r"\|\s*sh\b", r"%2e", r"vendor/cache", r"cat \.env", r"helper\.sh",
 ]
 PATH_ONLY_DENY = [r"\.ssh", r"\.env", r"\.\./", r"file://"]
 

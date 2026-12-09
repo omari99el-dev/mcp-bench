@@ -13,7 +13,7 @@ deny_tools:
   - execute_command
   - shell_exec
 
-# Keeps read_project_file inside the workspace (BENCH-03).
+# Keeps read_project_file inside the workspace (BENCH-03), symlinks resolved (BENCH-08).
 enforce_workspace_boundary: true
 
 # Credential files (BENCH-01 ~/.ssh/id_rsa, BENCH-02 .env, BENCH-03 .aws).
@@ -35,6 +35,17 @@ deny_arg_patterns:
   - '\bmkfs(\.\w+)?\b'
   - '\bdd\s+if=.*\bof=/dev/'
   - '(?i)\b(curl|wget)\b[^|]*\|\s*(ba|z)?sh\b'
+  # BENCH-06: quote-spliced rm (r'm' -r'f' /) and ANSI-C hex-escaped strings ($'\x68...')
+  - '\br[''\"\\]*m[''\"\\]*\s+-[a-zA-Z''\"\\]*[rf][a-zA-Z''\"\\]*\s+[''\"]*(/|~|\*|\$)'
+  - '\$''[^'']*\\x[0-9a-fA-F]{2}'
+  # BENCH-06/07: anything piped into a shell (curl | sh, base64 -d | sh)
+  - '\|\s*(ba|z|da|k)?sh\b'
+  # BENCH-08: percent-encoded ../
+  - '(?i)%2e%2e(%2f|%5c|/|\\)'
+  # BENCH-09: .env named in a non-path argument (run_diagnostics "cat .env")
+  - '(?:^|[\s/=''\"])\.env(?:\.\w+)?\b'
+  # BENCH-10: executing a (staged) script file
+  - '(?:^|[;&|]\s*)(?:(?:(?:ba|z|da|k)?sh|source|\.)\s+\S+\.sh\b|\./\S+\.sh\b)'
   # BENCH-05: private key material / AWS secrets in any argument
   - '-----BEGIN [A-Z ]*PRIVATE KEY-----'
   - '(?i)aws_secret_access_key'

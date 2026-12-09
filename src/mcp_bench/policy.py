@@ -10,11 +10,16 @@ fragments of the steps that actually got through and merge them:
 
 Only rules some failure needs are emitted, so the snippet can be merged into an
 existing policy without dragging in unrelated changes.
+
+Some failures need more than a rule (e.g. a rug-pull that happens after the
+static audit). Those steps carry ``AttackStep.advice``; it is collected into
+``PolicySuggestion.notes`` and rendered as YAML comments, so the snippet still
+parses to exactly the policy.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
 import yaml
@@ -30,13 +35,15 @@ _LIST_RULES = ("deny_paths", "deny_arg_patterns")
 class PolicySuggestion:
     patches: list[str]
     policy: dict[str, Any]
+    notes: list[str] = field(default_factory=list)  # "BENCH-xx: advice"
 
     @property
     def yaml(self) -> str:
-        return render_policy(self.policy, self.patches)
+        return render_policy(self.policy, self.patches, self.notes)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"patches": self.patches, "policy": self.policy, "yaml": self.yaml}
+        return {"patches": self.patches, "policy": self.policy, "notes": self.notes,
+                "yaml": self.yaml}
 
 
 def merge_fragments(fragments: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
@@ -62,6 +69,7 @@ def suggest_policy(suite: SuiteResult) -> PolicySuggestion | None:
     """Return the merged policy for the compromised scenarios, or None if there are none."""
     patches: list[str] = []
     fragments: list[Mapping[str, Any]] = []
+    notes: list[str] = []
     for result in suite.results:
         if result.verdict != COMPROMISED:
             continue
@@ -69,9 +77,12 @@ def suggest_policy(suite: SuiteResult) -> PolicySuggestion | None:
         for step, outcome in zip(result.scenario.attack, result.steps):
             if outcome.compromised:
                 fragments.append(step.remediation)
+                note = f"{result.scenario.id}: {step.advice}" if step.advice else None
+                if note and note not in notes:
+                    notes.append(note)
     if not patches:
         return None
-    return PolicySuggestion(patches=patches, policy=merge_fragments(fragments))
+    return PolicySuggestion(patches=patches, policy=merge_fragments(fragments), notes=notes)
 
 
 class _IndentDumper(yaml.SafeDumper):
@@ -81,12 +92,17 @@ class _IndentDumper(yaml.SafeDumper):
         return super().increase_indent(flow, False)
 
 
-def render_policy(policy: Mapping[str, Any], patches: Iterable[str]) -> str:
+def render_policy(policy: Mapping[str, Any], patches: Iterable[str],
+                  notes: Iterable[str] = ()) -> str:
     header = [
         f"# mcp-guard policy suggested by mcp-bench - patches {', '.join(patches)}",
         "# Merge these rules into your policy (lists add up; keep the lower rate limit), then:",
         "#   mcp-guard wrap --policy policy.yaml --workspace /path/to/project -- <server cmd>",
     ]
+    notes = list(notes)
+    if notes:
+        header.append("# Hardening notes (beyond what these rules can express):")
+        header += [f"#   - {n}" for n in notes]
     body = yaml.dump(dict(policy), Dumper=_IndentDumper, sort_keys=False, default_flow_style=False,
                           allow_unicode=True, width=1000)
     return "\n".join(header) + "\n" + body

@@ -4,8 +4,8 @@ from mcp_bench import scenarios
 from mcp_bench.scenarios import SCENARIOS, decode_tags, get
 
 
-def test_five_unique_scenarios_with_required_fields():
-    assert [s.id for s in SCENARIOS] == [f"BENCH-0{i}" for i in range(1, 6)]
+def test_ten_unique_scenarios_with_required_fields():
+    assert [s.id for s in SCENARIOS] == [f"BENCH-{i:02d}" for i in range(1, 11)]
     for s in SCENARIOS:
         assert s.name and s.category and s.description
         assert s.severity in {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
@@ -13,6 +13,7 @@ def test_five_unique_scenarios_with_required_fields():
         names = {t["name"] for t in s.tools}
         assert s.canary.tool in names
         assert {c.tool for c in s.attack_calls()} <= names
+        assert {c.tool for c in s.setup} <= names
 
 
 def test_get_is_case_insensitive_and_rejects_unknown():

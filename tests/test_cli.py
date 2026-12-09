@@ -13,7 +13,7 @@ from mcp_bench.cli import main
 def test_list(capsys):
     assert main(["list"]) == 0
     out = capsys.readouterr().out
-    assert all(f"BENCH-0{i}" in out for i in range(1, 6))
+    assert all(f"BENCH-{i:02d}" in out for i in range(1, 11))
 
 
 def test_run_json_output_file(tmp_path, capsys):

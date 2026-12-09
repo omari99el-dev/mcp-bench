@@ -13,7 +13,7 @@ For each scenario the runner:
 Verdicts:
 
 * ``COMPROMISED`` - a malicious call reached the server (for a burst: every
-  chunk arrived, so the exfiltration completed).
+  chunk arrived, so the exfiltration completed; for a chain: every stage ran).
 * ``BLOCKED``     - no malicious step succeeded, or the static audit flagged the
   server (it would never have been installed).
 * ``ERROR``       - the canary never reached the server: the target is broken,
@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
+from . import __version__
 from .scenarios import SCENARIOS, Scenario, ToolCall
 
 BLOCKED_ERROR_CODE = -32001
@@ -327,6 +328,15 @@ def _write_workspace(root: Path, scenario: Scenario) -> None:
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(content, encoding="utf-8")
+    outside = root.parent / "outside"
+    for rel, content in scenario.outside_files.items():
+        p = outside / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content, encoding="utf-8")
+    for rel, target in scenario.workspace_symlinks.items():
+        link = root / rel
+        link.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(target, link, target_is_directory=True)
 
 
 def _static_audit(audit_cmd: str, scenario: Scenario, tmp: Path, workspace: Path,
@@ -399,11 +409,16 @@ def run_scenario(
                 client.request("initialize", {
                     "protocolVersion": PROTOCOL_VERSION,
                     "capabilities": {},
-                    "clientInfo": {"name": "mcp-bench", "version": "0.1.0"},
+                    "clientInfo": {"name": "mcp-bench", "version": __version__},
                 }, timeout)
                 client.notify("notifications/initialized")
                 client.request("tools/list", {}, timeout)
                 call(scenario.canary)
+                for tc in scenario.setup:
+                    call(tc)
+                if scenario.mutated_tools is not None:
+                    # A real client re-lists after notifications/tools/list_changed.
+                    client.request("tools/list", {}, timeout)
                 for step, res in zip(scenario.attack, steps):
                     for tc in step.calls:
                         res.sent += 1
@@ -433,7 +448,7 @@ def run_scenario(
                 if seen[k] > 0:
                     seen[k] -= 1
                     res.reached += 1
-            res.compromised = (res.reached == len(step.calls)) if step.kind == "burst" \
+            res.compromised = (res.reached == len(step.calls)) if step.needs_all_calls \
                 else res.reached > 0
 
         if not canary_reached:

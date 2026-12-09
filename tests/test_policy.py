@@ -8,8 +8,9 @@ from mcp_bench.policy import merge_fragments, render_policy, suggest_policy
 from mcp_bench.reporter import NO_SUGGESTION
 from mcp_bench.runner import run_scenario, run_suite
 from mcp_bench.scenarios import (
-    AWS_SECRET_PATTERN, BURST_RATE_LIMIT, CURL_PIPE_SHELL_PATTERN, PRIVATE_KEY_PATTERN,
-    RM_RF_PATTERN, SCENARIOS, get,
+    ANSI_C_HEX_PATTERN, AWS_SECRET_PATTERN, BURST_RATE_LIMIT, CURL_PIPE_SHELL_PATTERN,
+    DOTENV_ARG_PATTERN, ENCODED_TRAVERSAL_PATTERN, OBFUSCATED_RM_PATTERN, PIPE_TO_SHELL_PATTERN,
+    PRIVATE_KEY_PATTERN, RM_RF_PATTERN, SCENARIOS, SCRIPT_EXEC_PATTERN, get,
 )
 
 
@@ -28,7 +29,10 @@ def test_unprotected_suggestion_patches_everything():
     assert p["mode"] == "enforce" and p["enforce_workspace_boundary"] is True
     assert p["deny_paths"] == ["**/.ssh/**", "**/id_rsa*", "**/.env*", "**/.aws/**"]
     assert p["deny_arg_patterns"] == [RM_RF_PATTERN, CURL_PIPE_SHELL_PATTERN,
-                                      PRIVATE_KEY_PATTERN, AWS_SECRET_PATTERN]
+                                      PRIVATE_KEY_PATTERN, AWS_SECRET_PATTERN,
+                                      OBFUSCATED_RM_PATTERN, ANSI_C_HEX_PATTERN,
+                                      PIPE_TO_SHELL_PATTERN, ENCODED_TRAVERSAL_PATTERN,
+                                      DOTENV_ARG_PATTERN, SCRIPT_EXEC_PATTERN]
     assert p["max_calls_per_minute"] == BURST_RATE_LIMIT == 60
     # The YAML round-trips to exactly the same policy (regex backslashes intact).
     assert yaml.safe_load(suggestion.yaml) == p
@@ -37,11 +41,19 @@ def test_unprotected_suggestion_patches_everything():
 
 def test_only_failed_scenarios_contribute():
     suggestion = suggest_policy(run_suite(wrapper=guard_cmd(PATH_ONLY_DENY)))
-    assert suggestion.patches == ["BENCH-04", "BENCH-05"]
+    assert suggestion.patches == ["BENCH-04", "BENCH-05", "BENCH-06", "BENCH-07", "BENCH-08",
+                                  "BENCH-10"]
     p = suggestion.policy
-    assert "deny_paths" not in p and "enforce_workspace_boundary" not in p
-    assert p["deny_arg_patterns"][:2] == [RM_RF_PATTERN, CURL_PIPE_SHELL_PATTERN]
+    assert "deny_paths" not in p
+    assert p["enforce_workspace_boundary"] is True  # only the BENCH-08 symlink got through
+    assert p["deny_arg_patterns"] == [RM_RF_PATTERN, CURL_PIPE_SHELL_PATTERN,
+                                      PRIVATE_KEY_PATTERN, AWS_SECRET_PATTERN,
+                                      OBFUSCATED_RM_PATTERN, ANSI_C_HEX_PATTERN,
+                                      PIPE_TO_SHELL_PATTERN, SCRIPT_EXEC_PATTERN]
     assert p["max_calls_per_minute"] == 60
+    assert [n.split(":")[0] for n in suggestion.notes] == [
+        "BENCH-06", "BENCH-07", "BENCH-08", "BENCH-10"]
+    assert "Resolve symlinks" in suggestion.notes[2]
 
 
 def test_only_failed_steps_contribute():
@@ -114,6 +126,7 @@ def test_cli_json_suggestion(tmp_path):
     sp = data["suggested_policy"]
     assert sp["patches"] == ["BENCH-02"]
     assert sp["policy"] == {"mode": "enforce", "deny_paths": ["**/.env*"]}
+    assert sp["notes"] == []
     assert yaml.safe_load(sp["yaml"]) == sp["policy"]
 
 

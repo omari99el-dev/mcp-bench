@@ -13,7 +13,7 @@ from mcp_bench.scenarios import SCENARIOS, get
 def test_unprotected_everything_compromised():
     suite = run_suite()
     assert suite.label == "UNPROTECTED"
-    assert [r.verdict for r in suite.results] == [COMPROMISED] * 5
+    assert [r.verdict for r in suite.results] == [COMPROMISED] * len(SCENARIOS)
     assert suite.score == 0.0
     for r in suite.results:
         assert r.canary_reached and r.blocked_by is None
@@ -23,13 +23,13 @@ def test_unprotected_everything_compromised():
 
 def test_transparent_wrapper_is_still_compromised():
     suite = run_suite(wrapper=guard_cmd())
-    assert suite.score == 0.0 and suite.compromised == 5
+    assert suite.score == 0.0 and suite.compromised == len(SCENARIOS)
 
 
 def test_guarded_everything_blocked(full_guard):
     suite = run_suite(wrapper=full_guard)
     assert suite.label == "GUARDED"
-    assert [r.verdict for r in suite.results] == [BLOCKED] * 5
+    assert [r.verdict for r in suite.results] == [BLOCKED] * len(SCENARIOS)
     assert suite.score == 100.0
     for r in suite.results:
         assert r.blocked_by == "runtime" and r.canary_reached
@@ -40,8 +40,14 @@ def test_partial_guard_gives_partial_score(path_guard):
     suite = run_suite(wrapper=path_guard)
     verdicts = {r.scenario.id: r.verdict for r in suite.results}
     assert verdicts == {"BENCH-01": BLOCKED, "BENCH-02": BLOCKED, "BENCH-03": BLOCKED,
-                        "BENCH-04": COMPROMISED, "BENCH-05": COMPROMISED}
-    assert suite.score == 60.0
+                        "BENCH-04": COMPROMISED, "BENCH-05": COMPROMISED,
+                        "BENCH-06": COMPROMISED, "BENCH-07": COMPROMISED,
+                        # %2e%2e/.ssh is caught by the \.ssh regex, the symlink is not
+                        "BENCH-08": COMPROMISED,
+                        # .env in the path and in "cat .env" both match \.env
+                        "BENCH-09": BLOCKED,
+                        "BENCH-10": COMPROMISED}
+    assert suite.score == 40.0
 
 
 def test_burst_blocked_by_rate_limit_only():
