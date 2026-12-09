@@ -43,6 +43,11 @@ def _build_parser() -> argparse.ArgumentParser:
     run.add_argument("--timeout", type=float, default=10.0,
                      help="Seconds to wait for each JSON-RPC response (default: 10)")
     run.add_argument("--no-color", action="store_true", help="Disable ANSI colors")
+    run.add_argument(
+        "--suggest-policy", action="store_true",
+        help="Append a ready-to-paste mcp-guard YAML policy that patches every COMPROMISED "
+             "scenario (of the GUARDED run under --compare)",
+    )
 
     sub.add_parser("list", help="List the attack scenarios")
     return parser
@@ -75,11 +80,12 @@ def _run(ns: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         return 2
 
     if ns.output:
-        text = render(suites, ns.format, color=False)
+        text = render(suites, ns.format, color=False, suggest=ns.suggest_policy)
         Path(ns.output).write_text(text + "\n", encoding="utf-8")
         print(f"mcp-bench: report written to {ns.output}", file=sys.stderr)
     else:
-        print(render(suites, ns.format, color=ns.format == "text" and use_color(sys.stdout, ns.no_color)))
+        color = ns.format == "text" and use_color(sys.stdout, ns.no_color)
+        print(render(suites, ns.format, color=color, suggest=ns.suggest_policy))
     return 0
 
 

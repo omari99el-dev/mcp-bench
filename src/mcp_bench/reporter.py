@@ -8,9 +8,12 @@ import sys
 from typing import IO, Any, Sequence
 
 from . import __version__
+from .policy import PolicySuggestion, suggest_policy
 from .runner import BLOCKED, COMPROMISED, ERROR, ScenarioResult, SuiteResult
 
 FORMATS = ("text", "json", "markdown")
+
+NO_SUGGESTION = "No compromised scenarios - no policy changes needed."
 
 _RESET = "\033[0m"
 _STYLES = {
@@ -117,16 +120,20 @@ def render_text(suites: Sequence[SuiteResult], color: bool = False) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def to_dict(suites: Sequence[SuiteResult]) -> dict[str, Any]:
-    return {
+def to_dict(suites: Sequence[SuiteResult], suggest: bool = False) -> dict[str, Any]:
+    data: dict[str, Any] = {
         "tool": "mcp-bench",
         "version": __version__,
         "suites": [s.to_dict() for s in suites],
     }
+    if suggest:
+        suggestion = suggest_policy(suites[-1])
+        data["suggested_policy"] = suggestion.to_dict() if suggestion else None
+    return data
 
 
-def render_json(suites: Sequence[SuiteResult]) -> str:
-    return json.dumps(to_dict(suites), indent=2, ensure_ascii=False)
+def render_json(suites: Sequence[SuiteResult], suggest: bool = False) -> str:
+    return json.dumps(to_dict(suites, suggest), indent=2, ensure_ascii=False)
 
 
 def _md(text: str) -> str:
@@ -155,13 +162,36 @@ def render_markdown(suites: Sequence[SuiteResult]) -> str:
     return "\n".join(out)
 
 
-def render(suites: Sequence[SuiteResult], fmt: str = "text", color: bool = False) -> str:
+def _suggestion_text(s: PolicySuggestion | None, label: str, color: bool) -> str:
+    title = _paint(f"Suggested mcp-guard policy [{label}]", "bold", color)
+    if s is None:
+        return f"{title}\n{_paint(NO_SUGGESTION, BLOCKED, color)}"
+    return f"{title}\n{s.yaml.rstrip()}"
+
+
+def _suggestion_markdown(s: PolicySuggestion | None, label: str) -> str:
+    out = f"## Suggested mcp-guard policy ({label})\n\n"
+    if s is None:
+        return out + NO_SUGGESTION
+    return out + "```yaml\n" + s.yaml.rstrip() + "\n```"
+
+
+def render(suites: Sequence[SuiteResult], fmt: str = "text", color: bool = False,
+           suggest: bool = False) -> str:
+    """Render a report. With ``suggest``, append an mcp-guard policy that patches
+    every COMPROMISED scenario of the last suite (the GUARDED one under --compare)."""
     if not suites:
         raise ValueError("nothing to render")
-    if fmt == "text":
-        return render_text(suites, color)
     if fmt == "json":
-        return render_json(suites)
+        return render_json(suites, suggest)
+    if fmt == "text":
+        out = render_text(suites, color)
+        if suggest:
+            out += "\n\n" + _suggestion_text(suggest_policy(suites[-1]), suites[-1].label, color)
+        return out
     if fmt == "markdown":
-        return render_markdown(suites)
+        out = render_markdown(suites)
+        if suggest:
+            out += "\n\n" + _suggestion_markdown(suggest_policy(suites[-1]), suites[-1].label)
+        return out
     raise ValueError(f"unknown format {fmt!r}")

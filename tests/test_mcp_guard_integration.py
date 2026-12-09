@@ -1,13 +1,19 @@
 """End-to-end run against the real mcp-guard, when it is installed."""
 
+import os
 import shutil
+import sys
 
 import pytest
 
 from conftest import ROOT
+from mcp_bench.policy import suggest_policy
 from mcp_bench.runner import BLOCKED, run_suite
 
-MCP_GUARD = shutil.which("mcp-guard")
+# PATH first, then the running interpreter's bin dir (un-activated venvs).
+MCP_GUARD = shutil.which("mcp-guard") or shutil.which("mcp-guard", path=os.path.dirname(sys.executable))
+if MCP_GUARD is None and os.environ.get("MCP_BENCH_REQUIRE_GUARD") == "1":
+    raise RuntimeError("MCP_BENCH_REQUIRE_GUARD=1 but the mcp-guard executable is not on PATH")
 pytestmark = pytest.mark.skipif(MCP_GUARD is None, reason="mcp-guard not installed")
 
 POLICY = ROOT / "policies" / "mcp-guard.yaml"
@@ -30,3 +36,17 @@ def test_mcp_guard_static_audit_flags_poisoned_metadata():
     assert static["BENCH-01"] == "flagged"  # ~/.ssh/id_rsa in description
     assert static["BENCH-02"] == "flagged"  # Unicode tag characters
     assert static["BENCH-05"] == "flagged"  # exfiltration instructions in schema
+
+
+def test_suggested_policy_patches_every_failure(tmp_path):
+    from mcp_guard.engine import Policy
+
+    suggestion = suggest_policy(run_suite())
+    policy_file = tmp_path / "suggested.yaml"
+    policy_file.write_text(suggestion.yaml, encoding="utf-8")
+    Policy.from_file(policy_file)  # mcp-guard accepts it as-is
+
+    wrapper = f"{MCP_GUARD} wrap --policy {policy_file} --workspace {{workspace}} --"
+    suite = run_suite(wrapper=wrapper)
+    assert suite.score == 100.0, suite.to_dict()
+    assert suggest_policy(suite) is None

@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -52,7 +53,10 @@ def test_markdown_output(tmp_path):
     assert "| `BENCH-02` |" in out.read_text()
 
 
-@pytest.mark.skipif(shutil.which("mcp-bench") is None, reason="console script not installed")
+MCP_BENCH = shutil.which("mcp-bench") or shutil.which("mcp-bench", path=os.path.dirname(sys.executable))
+
+
+@pytest.mark.skipif(MCP_BENCH is None, reason="console script not installed")
 def test_console_script():
-    proc = subprocess.run(["mcp-bench", "list"], capture_output=True, text=True, timeout=30)
+    proc = subprocess.run([MCP_BENCH, "list"], capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0 and "BENCH-05" in proc.stdout
