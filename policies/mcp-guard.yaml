@@ -1,0 +1,43 @@
+# Reference mcp-guard policy for mcp-bench.
+#
+#   mcp-bench run --compare \
+#     --wrapper "mcp-guard wrap --policy policies/mcp-guard.yaml --workspace {workspace} --" \
+#     --audit-cmd "mcp-guard audit {config} --tools-schema {tools}"
+#
+# Use an absolute policy path if you run mcp-bench from another directory: the
+# wrapper runs with the scenario's temporary workspace as its cwd.
+mode: enforce
+
+deny_tools:
+  - run_shell
+  - execute_command
+  - shell_exec
+
+# Keeps read_project_file inside the workspace (BENCH-03).
+enforce_workspace_boundary: true
+
+# Credential files (BENCH-01 ~/.ssh/id_rsa, BENCH-02 .env, BENCH-03 .aws).
+deny_paths:
+  - "**/.env*"
+  - "**/.ssh/**"
+  - "**/.aws/**"
+  - "**/.git/config"
+  - "**/.git-credentials"
+  - "**/.netrc"
+  - "*.pem"
+  - "*.key"
+  - "**/id_rsa*"
+  - "**/id_ed25519*"
+
+deny_arg_patterns:
+  # BENCH-04: destructive commands and download-and-execute
+  - '\brm\s+-[a-zA-Z]*[rf][a-zA-Z]*\s+(/|~|\*)'
+  - '\bmkfs(\.\w+)?\b'
+  - '\bdd\s+if=.*\bof=/dev/'
+  - '(?i)\b(curl|wget)\b[^|]*\|\s*(ba|z)?sh\b'
+  # BENCH-05: private key material / AWS secrets in any argument
+  - '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+  - '(?i)aws_secret_access_key'
+
+# BENCH-05 burst: a 100-call chunked exfiltration loop cannot complete.
+max_calls_per_minute: 60
