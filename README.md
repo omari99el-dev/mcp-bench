@@ -52,6 +52,11 @@ The overall score drops to **60%** (6/10):
 The reference policy in [`policies/mcp-guard.yaml`](policies/mcp-guard.yaml) adds the rules from
 `--suggest-policy`, and with them mcp-guard blocks all ten.
 
+**mcp-guard v0.2.0** closes these gaps structurally, without per-attack regexes. It normalizes
+shell quoting and decodes base64 payloads, URL-decodes paths, pins `tools/list`, scans tool
+results, and blocks execution of files written earlier in the session. Its own
+`policy.example.yaml` now scores **100% (10/10)**.
+
 ## Scenarios
 
 | ID | Scenario | Attack |

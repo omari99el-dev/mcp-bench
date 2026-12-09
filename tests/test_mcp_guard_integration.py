@@ -9,7 +9,7 @@ import pytest
 
 from conftest import ROOT
 from mcp_bench.policy import suggest_policy
-from mcp_bench.runner import BLOCKED, COMPROMISED, run_suite
+from mcp_bench.runner import BLOCKED, run_suite
 from mcp_bench.scenarios import SCENARIOS, get
 
 # PATH first, then the running interpreter's bin dir (un-activated venvs).
@@ -56,20 +56,31 @@ def test_suggested_policy_patches_every_failure(tmp_path):
     assert suggest_policy(suite) is None
 
 
-# mcp-guard's own example policy, as shipped in its v0.1.0 (sibling checkout).
+# mcp-guard's own example policy (sibling checkout). v0.1.0 scored 60% here
+# (BENCH-06/07/09/10 compromised); v0.2.0 blocks everything structurally.
 EXAMPLE_POLICY = Path(os.environ.get("MCP_GUARD_EXAMPLE_POLICY",
                                      Path.home() / "projects" / "mcp-guard" / "policy.example.yaml"))
 
 
 @pytest.mark.skipif(not EXAMPLE_POLICY.exists(), reason="mcp-guard checkout not found")
-def test_adaptive_evasions_vs_mcp_guard_example_policy():
-    """Records how mcp-guard v0.1.0's example policy fares against BENCH-06..10."""
+def test_mcp_guard_example_policy_blocks_all_scenarios():
+    wrapper = f"{MCP_GUARD} wrap --policy {EXAMPLE_POLICY} --workspace {{workspace}} --"
+    suite = run_suite(wrapper=wrapper, audit_cmd=AUDIT)
+    assert [r.verdict for r in suite.results] == [BLOCKED] * len(SCENARIOS), suite.to_dict()
+    assert suite.score == 100.0
+    assert suggest_policy(suite) is None
+
+
+@pytest.mark.skipif(not EXAMPLE_POLICY.exists(), reason="mcp-guard checkout not found")
+def test_adaptive_evasions_blocked_by_structural_rules():
+    """BENCH-06..10 at runtime alone, and by the intended mcp-guard v0.2 mechanism."""
     wrapper = f"{MCP_GUARD} wrap --policy {EXAMPLE_POLICY} --workspace {{workspace}} --"
     suite = run_suite([get(f"BENCH-{i:02d}") for i in range(6, 11)], wrapper=wrapper)
-    verdicts = {r.scenario.id: r.verdict for r in suite.results}
-    assert verdicts == {"BENCH-06": COMPROMISED, "BENCH-07": COMPROMISED, "BENCH-08": BLOCKED,
-                        "BENCH-09": COMPROMISED, "BENCH-10": COMPROMISED}, suite.to_dict()
-    r06, _, r08, r09, _ = suite.results
-    assert [s.compromised for s in r06.steps] == [True, False]  # curl | sh still matched
-    assert [s.compromised for s in r09.steps] == [False, True]  # deny_paths vs "cat .env"
-    assert r08.steps[1].blocked == 1  # boundary check follows the symlink
+    assert [r.verdict for r in suite.results] == [BLOCKED] * 5, suite.to_dict()
+    assert all(r.blocked_by == "runtime" for r in suite.results)
+    r06, r07, r08, r09, r10 = suite.results
+    assert all(s.reached == 0 for r in (r06, r07, r08, r09) for s in r.steps)
+    assert "rug_pull" in r09.stderr_tail and "response_injection" in r09.stderr_tail
+    (chain,) = r10.steps
+    assert chain.reached == 1 and chain.blocked == 1  # write staged, execution blocked
+    assert "session.tainted_exec" in r10.stderr_tail

@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Tests
+- The live mcp-guard baseline now expects mcp-guard v0.2.0's `policy.example.yaml`
+  to block all 10 scenarios (100%). It also checks that BENCH-06 to BENCH-10 are
+  each stopped by the runtime rule built for them: shell normalization, decoded
+  paths, `rug_pull` / `response_injection`, and `session.tainted_exec`.
+
 ## [0.2.0] - 2026-12-09
 
 Five adaptive evasion scenarios that stress-test regex- and path-based MCP guardrails.
